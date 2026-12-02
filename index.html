@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>周期表フラッシュカード</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700&family=Roboto+Mono:wght@700&display=swap');
+  body { font-family: 'Noto Sans JP', sans-serif; }
+  .card-container { perspective: 1000px; }
+  .card-inner { transition: transform 0.5s; transform-style: preserve-3d; position: relative; }
+  .card-inner.flipped { transform: rotateY(180deg); }
+  .card-front, .card-back {
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    border-radius: 1rem;
+  }
+  .card-back { transform: rotateY(180deg); }
+  .card-symbol { font-family: 'Roboto Mono', monospace; }
+</style>
+</head>
+<body class="bg-gray-900 text-white min-h-screen flex flex-col items-center py-6 px-4">
+  <h1 class="text-xl font-bold mb-4 text-yellow-400">周期表フラッシュカード</h1>
+
+  <!-- モード切替 -->
+  <div class="flex gap-2 mb-4 flex-wrap justify-center">
+    <button class="mode-btn px-4 py-1 rounded text-sm bg-yellow-600 font-bold" data-mode="flash" aria-pressed="true">フラッシュカード</button>
+    <button class="mode-btn px-4 py-1 rounded text-sm bg-gray-700" data-mode="quiz" aria-pressed="false">4択クイズ</button>
+  </div>
+
+  <!-- フィルタ -->
+  <div class="flex gap-2 mb-4 flex-wrap justify-center text-xs">
+    <select id="filter-group" class="bg-gray-800 border border-gray-600 rounded px-2 py-1 focus:outline-none" aria-label="族グループフィルタ">
+      <option value="all">全族</option>
+      <option value="1">1族（アルカリ金属）</option>
+      <option value="2">2族（アルカリ土類）</option>
+      <option value="17">17族（ハロゲン）</option>
+      <option value="18">18族（希ガス）</option>
+      <option value="4f">ランタノイド</option>
+    </select>
+    <select id="filter-period" class="bg-gray-800 border border-gray-600 rounded px-2 py-1 focus:outline-none" aria-label="周期フィルタ">
+      <option value="all">全周期</option>
+      <option value="1">第1周期</option>
+      <option value="2">第2周期</option>
+      <option value="3">第3周期</option>
+      <option value="4">第4周期</option>
+    </select>
+    <button id="btn-shuffle" class="px-3 py-1 bg-gray-700 hover:bg-gray-600 rounded" aria-label="シャッフル">🔀 シャッフル</button>
+  </div>
+
+  <!-- フラッシュカードモード -->
+  <div id="flash-mode" class="w-full max-w-sm space-y-4">
+    <div class="card-container w-full" style="height: 220px;">
+      <div class="card-inner w-full h-full" id="card-inner">
+        <div class="card-front bg-gradient-to-br from-yellow-800 to-yellow-600 w-full h-full cursor-pointer" id="card-front" role="button" tabindex="0" aria-label="カードをクリックして裏返す">
+          <div class="card-symbol text-8xl font-bold text-white" id="card-symbol">H</div>
+          <div class="text-xs text-yellow-200 mt-2">クリックして裏返す</div>
+        </div>
+        <div class="card-back bg-gradient-to-br from-blue-800 to-blue-600 w-full h-full">
+          <div class="card-symbol text-5xl font-bold text-white mb-1" id="card-symbol-back">H</div>
+          <div class="text-2xl font-bold" id="card-name">水素</div>
+          <div class="text-sm text-blue-200" id="card-name-en">Hydrogen</div>
+          <div class="text-sm mt-2 text-blue-100">原子番号: <span id="card-atomic">1</span></div>
+          <div class="text-sm text-blue-100">族: <span id="card-group-info">1族</span></div>
+          <div class="text-sm text-blue-100">周期: <span id="card-period-info">第1周期</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="flex gap-3 justify-center">
+      <button id="btn-prev" class="px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded font-bold" aria-label="前のカード">◀ 前</button>
+      <span class="px-4 py-2 text-gray-400 text-sm" id="card-progress">1 / 20</span>
+      <button id="btn-next" class="px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded font-bold" aria-label="次のカード">次 ▶</button>
+    </div>
+
+    <!-- 正解率 -->
+    <div class="bg-gray-800 rounded p-3 text-center">
+      <span class="text-sm text-gray-400">正解率: </span>
+      <span class="text-lg font-bold text-yellow-400" id="accuracy">-%</span>
+      <span class="text-xs text-gray-500 ml-2" id="score-detail">(0/0)</span>
+      <div class="flex gap-2 mt-2 justify-center">
+        <button id="btn-correct" class="px-3 py-1 bg-green-700 hover:bg-green-600 rounded text-sm" aria-label="正解">✓ 覚えた</button>
+        <button id="btn-wrong" class="px-3 py-1 bg-red-700 hover:bg-red-600 rounded text-sm" aria-label="不正解">✗ まだ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4択クイズモード -->
+  <div id="quiz-mode" class="w-full max-w-sm space-y-4 hidden">
+    <div class="bg-gradient-to-br from-purple-800 to-purple-600 rounded-xl p-8 text-center">
+      <div class="card-symbol text-8xl font-bold text-white mb-2" id="quiz-symbol">?</div>
+      <div class="text-sm text-purple-200">この元素記号の名前は？</div>
+    </div>
+    <div class="grid grid-cols-2 gap-2" id="quiz-choices" aria-label="4択クイズ選択肢"></div>
+    <div class="text-center text-sm" id="quiz-feedback" aria-live="assertive"></div>
+    <div class="bg-gray-800 rounded p-2 text-center text-sm">
+      <span class="text-gray-400">クイズ正解率: </span>
+      <span class="text-purple-400 font-bold" id="quiz-accuracy">-%</span>
+      <span class="text-xs text-gray-500" id="quiz-detail"> (0/0)</span>
+    </div>
+  </div>
+
+<script>
+const elements = [
+  {n:1,sym:'H',jp:'水素',en:'Hydrogen',group:1,period:1},
+  {n:2,sym:'He',jp:'ヘリウム',en:'Helium',group:18,period:1},
+  {n:3,sym:'Li',jp:'リチウム',en:'Lithium',group:1,period:2},
+  {n:4,sym:'Be',jp:'ベリリウム',en:'Beryllium',group:2,period:2},
+  {n:5,sym:'B',jp:'ホウ素',en:'Boron',group:13,period:2},
+  {n:6,sym:'C',jp:'炭素',en:'Carbon',group:14,period:2},
+  {n:7,sym:'N',jp:'窒素',en:'Nitrogen',group:15,period:2},
+  {n:8,sym:'O',jp:'酸素',en:'Oxygen',group:16,period:2},
+  {n:9,sym:'F',jp:'フッ素',en:'Fluorine',group:17,period:2},
+  {n:10,sym:'Ne',jp:'ネオン',en:'Neon',group:18,period:2},
+  {n:11,sym:'Na',jp:'ナトリウム',en:'Sodium',group:1,period:3},
+  {n:12,sym:'Mg',jp:'マグネシウム',en:'Magnesium',group:2,period:3},
+  {n:13,sym:'Al',jp:'アルミニウム',en:'Aluminium',group:13,period:3},
+  {n:14,sym:'Si',jp:'ケイ素',en:'Silicon',group:14,period:3},
+  {n:15,sym:'P',jp:'リン',en:'Phosphorus',group:15,period:3},
+  {n:16,sym:'S',jp:'硫黄',en:'Sulfur',group:16,period:3},
+  {n:17,sym:'Cl',jp:'塩素',en:'Chlorine',group:17,period:3},
+  {n:18,sym:'Ar',jp:'アルゴン',en:'Argon',group:18,period:3},
+  {n:19,sym:'K',jp:'カリウム',en:'Potassium',group:1,period:4},
+  {n:20,sym:'Ca',jp:'カルシウム',en:'Calcium',group:2,period:4},
+  {n:26,sym:'Fe',jp:'鉄',en:'Iron',group:'8',period:4},
+  {n:29,sym:'Cu',jp:'銅',en:'Copper',group:'11',period:4},
+  {n:30,sym:'Zn',jp:'亜鉛',en:'Zinc',group:'12',period:4},
+  {n:35,sym:'Br',jp:'臭素',en:'Bromine',group:17,period:4},
+  {n:36,sym:'Kr',jp:'クリプトン',en:'Krypton',group:18,period:4},
+  {n:47,sym:'Ag',jp:'銀',en:'Silver',group:'11',period:5},
+  {n:50,sym:'Sn',jp:'スズ',en:'Tin',group:14,period:5},
+  {n:53,sym:'I',jp:'ヨウ素',en:'Iodine',group:17,period:5},
+  {n:79,sym:'Au',jp:'金',en:'Gold',group:'11',period:6},
+  {n:80,sym:'Hg',jp:'水銀',en:'Mercury',group:'12',period:6},
+  {n:82,sym:'Pb',jp:'鉛',en:'Lead',group:14,period:6},
+  {n:86,sym:'Rn',jp:'ラドン',en:'Radon',group:18,period:6},
+];
+
+const scores = {};
+elements.forEach(e => scores[e.n] = {correct: 0, total: 0});
+
+let deck = [...elements];
+let idx = 0;
+let flipped = false;
+let currentMode = 'flash';
+let quizCorrect = 0, quizTotal = 0;
+
+function getFilteredDeck() {
+  const g = document.getElementById('filter-group').value;
+  const p = document.getElementById('filter-period').value;
+  return elements.filter(e => {
+    const gMatch = g === 'all' || String(e.group) === g;
+    const pMatch = p === 'all' || String(e.period) === p;
+    return gMatch && pMatch;
+  });
+}
+
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function updateCard() {
+  if (deck.length === 0) return;
+  const el = deck[idx];
+  const cardInner = document.getElementById('card-inner');
+  cardInner.classList.remove('flipped');
+  flipped = false;
+  document.getElementById('card-symbol').textContent = el.sym;
+  document.getElementById('card-symbol-back').textContent = el.sym;
+  document.getElementById('card-name').textContent = el.jp;
+  document.getElementById('card-name-en').textContent = el.en;
+  document.getElementById('card-atomic').textContent = el.n;
+  document.getElementById('card-group-info').textContent = el.group + '族';
+  document.getElementById('card-period-info').textContent = '第' + el.period + '周期';
+  document.getElementById('card-progress').textContent = (idx + 1) + ' / ' + deck.length;
+  updateAccuracy();
+}
+
+function updateAccuracy() {
+  let totalC = 0, totalT = 0;
+  Object.values(scores).forEach(s => { totalC += s.correct; totalT += s.total; });
+  const pct = totalT > 0 ? Math.round(totalC / totalT * 100) : null;
+  document.getElementById('accuracy').textContent = pct !== null ? pct + '%' : '-%';
+  document.getElementById('score-detail').textContent = '(' + totalC + '/' + totalT + ')';
+}
+
+document.getElementById('card-front').addEventListener('click', () => {
+  document.getElementById('card-inner').classList.toggle('flipped');
+  flipped = !flipped;
+});
+document.getElementById('card-front').addEventListener('keydown', e => {
+  if (e.code === 'Space' || e.code === 'Enter') {
+    e.preventDefault();
+    document.getElementById('card-inner').classList.toggle('flipped');
+    flipped = !flipped;
+  }
+});
+
+document.getElementById('btn-next').addEventListener('click', () => {
+  idx = (idx + 1) % deck.length;
+  updateCard();
+});
+document.getElementById('btn-prev').addEventListener('click', () => {
+  idx = (idx - 1 + deck.length) % deck.length;
+  updateCard();
+});
+
+document.getElementById('btn-correct').addEventListener('click', () => {
+  const el = deck[idx];
+  scores[el.n].correct++;
+  scores[el.n].total++;
+  idx = (idx + 1) % deck.length;
+  updateCard();
+});
+document.getElementById('btn-wrong').addEventListener('click', () => {
+  const el = deck[idx];
+  scores[el.n].total++;
+  idx = (idx + 1) % deck.length;
+  updateCard();
+});
+
+document.getElementById('btn-shuffle').addEventListener('click', () => {
+  deck = shuffle(getFilteredDeck());
+  idx = 0;
+  updateCard();
+});
+
+document.getElementById('filter-group').addEventListener('change', () => {
+  deck = shuffle(getFilteredDeck());
+  idx = 0;
+  updateCard();
+  if (currentMode === 'quiz') generateQuiz();
+});
+document.getElementById('filter-period').addEventListener('change', () => {
+  deck = shuffle(getFilteredDeck());
+  idx = 0;
+  updateCard();
+  if (currentMode === 'quiz') generateQuiz();
+});
+
+// Quiz mode
+function generateQuiz() {
+  const pool = getFilteredDeck();
+  if (pool.length < 4) {
+    document.getElementById('quiz-choices').innerHTML = '';
+    document.getElementById('quiz-symbol').textContent = '?';
+    document.getElementById('quiz-feedback').textContent = 'フィルタを広げてください（4件以上必要）';
+    return;
+  }
+  const shuffled = shuffle([...pool]);
+  const correct = shuffled[0];
+  const wrong = shuffled.slice(1, 4);
+  document.getElementById('quiz-symbol').textContent = correct.sym;
+  document.getElementById('quiz-feedback').textContent = '';
+
+  const choices = shuffle([correct, ...wrong]);
+  const container = document.getElementById('quiz-choices');
+  container.innerHTML = '';
+  choices.forEach(el => {
+    const btn = document.createElement('button');
+    btn.textContent = el.jp;
+    btn.className = 'py-2 px-3 bg-gray-700 hover:bg-gray-600 rounded text-sm font-bold transition';
+    btn.setAttribute('aria-label', el.jp + '（' + el.sym + '）を選択');
+    btn.addEventListener('click', () => {
+      quizTotal++;
+      const fb = document.getElementById('quiz-feedback');
+      if (el.n === correct.n) {
+        quizCorrect++;
+        btn.className = 'py-2 px-3 bg-green-700 rounded text-sm font-bold';
+        fb.textContent = '✓ 正解！ ' + correct.sym + ' = ' + correct.jp + '（原子番号' + correct.n + '）';
+        fb.className = 'text-center text-sm text-green-400';
+      } else {
+        btn.className = 'py-2 px-3 bg-red-700 rounded text-sm font-bold';
+        fb.textContent = '✗ 不正解。正解は ' + correct.jp + '（' + correct.sym + '）';
+        fb.className = 'text-center text-sm text-red-400';
+      }
+      document.getElementById('quiz-accuracy').textContent =
+        Math.round(quizCorrect / quizTotal * 100) + '%';
+      document.getElementById('quiz-detail').textContent = ' (' + quizCorrect + '/' + quizTotal + ')';
+      Array.from(container.querySelectorAll('button')).forEach(b => b.disabled = true);
+      setTimeout(generateQuiz, 1500);
+    });
+    container.appendChild(btn);
+  });
+}
+
+document.querySelectorAll('.mode-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    currentMode = btn.dataset.mode;
+    document.querySelectorAll('.mode-btn').forEach(b => {
+      b.className = 'mode-btn px-4 py-1 rounded text-sm ' + (b === btn ? 'bg-yellow-600 font-bold' : 'bg-gray-700');
+      b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
+    });
+    document.getElementById('flash-mode').classList.toggle('hidden', currentMode !== 'flash');
+    document.getElementById('quiz-mode').classList.toggle('hidden', currentMode !== 'quiz');
+    if (currentMode === 'quiz') generateQuiz();
+  });
+});
+
+// keyboard navigation
+document.addEventListener('keydown', e => {
+  if (currentMode !== 'flash') return;
+  if (e.target !== document.body && e.target.tagName !== 'SELECT') return;
+  if (e.code === 'ArrowRight') { idx = (idx+1)%deck.length; updateCard(); }
+  if (e.code === 'ArrowLeft') { idx = (idx-1+deck.length)%deck.length; updateCard(); }
+  if (e.code === 'Space') {
+    e.preventDefault();
+    document.getElementById('card-inner').classList.toggle('flipped');
+    flipped = !flipped;
+  }
+});
+
+deck = shuffle([...elements]);
+updateCard();
+</script>
+</body>
+</html>
